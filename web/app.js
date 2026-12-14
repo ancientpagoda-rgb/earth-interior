@@ -60,16 +60,17 @@ function toVec(lat, lon, radius) {
 }
 
 // Diverging palette for dVs: blue (fast) -> dark (neutral) -> red (slow).
+// Diverging palette for dVs: blue (fast) -> neutral (dark) -> red (slow).
 function anomalyColor(v, maxAbs) {
   const t = Math.max(-1, Math.min(1, v / maxAbs));
   const c = new THREE.Color();
   if (t >= 0) {
-    // neutral -> hot red/orange, brightened so slow anomalies read clearly
-    c.setRGB(0.10 + 0.90 * t, 0.10 + 0.45 * t, 0.12 + 0.10 * t);
+    // neutral -> hot orange-red
+    c.setRGB(0.25 + 0.75 * t, 0.27 + 0.40 * t, 0.32 - 0.20 * t);
   } else {
-    // neutral -> bright blue
+    // neutral -> vivid blue
     const u = -t;
-    c.setRGB(0.10 + 0.15 * u, 0.12 + 0.45 * u, 0.14 + 0.86 * u);
+    c.setRGB(0.25 - 0.10 * u, 0.27 + 0.40 * u, 0.32 + 0.68 * u);
   }
   return c;
 }
@@ -216,16 +217,17 @@ let strataBuilt = false;
 let bookMode = false;
 
 // Pages of the strata book, outermost first, at real structural boundaries.
+// Opacity grows with depth so inner pages stay readable through the stack.
 const STRATA = [
-  { name: "Surface topography", r: 1.0, kind: "topo", opacity: 0.95 },
-  { name: "Ocean water", r: 0.999, kind: "water", opacity: 0.6 },
-  { name: "Crust (to Moho, 35 km)", r: (EARTH_KM - 35) / EARTH_KM, kind: "tomo", opacity: 0.3 },
-  { name: "Lithosphere (to 120 km)", r: (EARTH_KM - 120) / EARTH_KM, kind: "tomo", opacity: 0.3 },
-  { name: "Upper mantle (to 410 km)", r: (EARTH_KM - 410) / EARTH_KM, kind: "tomo", opacity: 0.3 },
-  { name: "Transition zone (410-660 km)", r: (EARTH_KM - 660) / EARTH_KM, kind: "tomo", opacity: 0.3 },
-  { name: "Lower mantle (~1,500 km)", r: (EARTH_KM - 1500) / EARTH_KM, kind: "tomo", opacity: 0.3 },
-  { name: "D'' layer (~2,700 km)", r: (EARTH_KM - 2700) / EARTH_KM, kind: "tomo", opacity: 0.32 },
-  { name: "Core-mantle boundary", r: CMB_KM / EARTH_KM, kind: "tomo", opacity: 0.5 },
+  { name: "Surface topography", r: 1.0, kind: "topo", opacity: 0.85 },
+  { name: "Ocean water", r: 0.999, kind: "water", opacity: 0.5 },
+  { name: "Crust (to Moho, 35 km)", r: (EARTH_KM - 35) / EARTH_KM, kind: "tomo", opacity: 0.55 },
+  { name: "Lithosphere (to 120 km)", r: (EARTH_KM - 120) / EARTH_KM, kind: "tomo", opacity: 0.55 },
+  { name: "Upper mantle (to 410 km)", r: (EARTH_KM - 410) / EARTH_KM, kind: "tomo", opacity: 0.55 },
+  { name: "Transition zone (410-660 km)", r: (EARTH_KM - 660) / EARTH_KM, kind: "tomo", opacity: 0.55 },
+  { name: "Lower mantle (~1,500 km)", r: (EARTH_KM - 1500) / EARTH_KM, kind: "tomo", opacity: 0.55 },
+  { name: "D'' layer (~2,700 km)", r: (EARTH_KM - 2700) / EARTH_KM, kind: "tomo", opacity: 0.6 },
+  { name: "Core-mantle boundary", r: CMB_KM / EARTH_KM, kind: "tomo", opacity: 0.65 },
 ];
 
 // Topography ramp: sea floor blues, lowlands green, peaks brown to white.
@@ -254,12 +256,30 @@ function topoColor(e) {
   return c;
 }
 
+// Remove a wedge of triangles so the pages read as a cutaway (nested arcs),
+// like an orange peel opened up. Keeps every triangle whose centroid lies
+// outside the wedge centred on `centerDeg`.
+function cutWedge(geo, centerDeg, widthDeg) {
+  const pos = geo.attributes.position;
+  const idx = geo.index.array;
+  const half = widthDeg / 2;
+  const lon = (i) => Math.atan2(pos.getZ(i), pos.getX(i)) * 180 / Math.PI;
+  const keep = [];
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
+    const m = (lon(a) + lon(b) + lon(c)) / 3;
+    const d = Math.abs((((m - centerDeg) % 360) + 540) % 360 - 180);
+    if (d > half) keep.push(a, b, c);
+  }
+  geo.setIndex(keep);
+}
+
 function buildStrata() {
   for (const s of STRATA) {
     const [ws, hs] = s.kind === "tomo" ? [144, 72] : [180, 90];
     const geo = new THREE.SphereGeometry(s.r, ws, hs);
     const pos = geo.attributes.position;
-    const comps = s.kind === "water" ? 4 : 3;
+    const comps = s.kind === "tomo" || s.kind === "water" ? 4 : 4;
     const colors = new Float32Array(pos.count * comps);
     const c = new THREE.Color();
     const depthKm = Math.min(depths[depths.length - 1], (1 - s.r) * EARTH_KM);
@@ -268,19 +288,30 @@ function buildStrata() {
       const lat = Math.asin(Math.max(-1, Math.min(1, y / s.r))) * 180 / Math.PI;
       const lon = Math.atan2(z, x) * 180 / Math.PI;
       if (s.kind === "topo") {
-        c.copy(topoColor(sampleTopo(lat, lon)));
-        colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+        // Acetate page: solid over land, mostly clear over ocean.
+        const e = sampleTopo(lat, lon);
+        c.copy(topoColor(e));
+        colors[k * 4] = c.r; colors[k * 4 + 1] = c.g; colors[k * 4 + 2] = c.b;
+        colors[k * 4 + 3] = e >= 0 ? 1.0 : 0.15;
       } else if (s.kind === "water") {
         // RGBA: blue only where the surface is below sea level.
         const ocean = sampleTopo(lat, lon) < 0;
         colors[k * 4] = 0.16; colors[k * 4 + 1] = 0.44; colors[k * 4 + 2] = 0.88;
         colors[k * 4 + 3] = ocean ? 1 : 0;
       } else {
-        c.copy(anomalyColor(sampleTomo(depthKm, lat, lon), MAXABS));
-        colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+        // Page-identified color: hue by depth (cyan surface -> magenta CMB),
+        // brightness and ink by anomaly strength.
+        const v = sampleTomo(depthKm, lat, lon);
+        const t = Math.min(1, Math.abs(v / MAXABS));
+        const frac = Math.max(0, Math.min(1, (1 - s.r) / (1 - CMB_KM / EARTH_KM)));
+        const hue = (0.5 - 0.65 * frac + 1) % 1;
+        c.setHSL(hue, 0.9, 0.3 + 0.4 * t);
+        colors[k * 4] = c.r; colors[k * 4 + 1] = c.g; colors[k * 4 + 2] = c.b;
+        colors[k * 4 + 3] = 0.35 + 0.65 * Math.sqrt(t);
       }
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, comps));
+    cutWedge(geo, 39, 90);
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, opacity: s.opacity,
       depthWrite: false, side: THREE.DoubleSide,
@@ -311,6 +342,7 @@ function setBookMode(on) {
     $("peel").value = 100;
     applyPeel();
     updateShellLabel();
+    if (camera.position.length() > 2.0) camera.position.setLength(2.0);
   } else {
     $("depthLabel").textContent = `${depths[Number($("depth").value)].toFixed(0)} km depth`;
   }

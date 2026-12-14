@@ -52,7 +52,11 @@ data/raw/            original downloads (NOT committed)
 - **Book layers (peel)**: the strata book. Nine pages at real structural
   boundaries, outermost first: surface topography (real relief), ocean water
   (only over sea), crust to the Moho, lithosphere, upper mantle, transition
-  zone, lower mantle, D'' layer, and the core-mantle boundary. Drag the peel
+  zone, lower mantle, D'' layer, and the core-mantle boundary. Pages are open
+  toward the viewer (a 90 deg wedge is cut away) so the layers read as nested
+  arcs. Each page has its own hue by depth (cyan at the surface through green,
+  yellow and orange to magenta at the core), and within a page the brightness
+  and ink density track the strength of the seismic anomaly. Drag the peel
   slider to strip outer pages; the panel names the top remaining page.
   `?layers=1` opens directly in this mode.
 - **Depth**: which mantle depth slice the tomography shows (slice mode).
