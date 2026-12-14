@@ -49,6 +49,7 @@ scene.add(graticule);
 
 // ---------- helpers ----------
 const DEG = Math.PI / 180;
+const $ = (id) => document.getElementById(id);
 function toVec(lat, lon, radius) {
   const la = lat * DEG, lo = lon * DEG;
   return new THREE.Vector3(
@@ -189,6 +190,68 @@ function buildMeridians() {
 rebuildTomography(20);
 buildMeridians();
 
+// ---------- layered "acetate book" view ----------
+// Concentric translucent shells, each colored by the tomography at its own
+// depth, so the Earth can be peeled like a stack of clear plastic pages.
+const shellGroup = new THREE.Group();
+shellGroup.visible = false;
+scene.add(shellGroup);
+const SHELL_COUNT = 9;
+let shellsBuilt = false;
+let bookMode = false;
+
+function buildShells() {
+  const rTop = 0.985, rBot = R_CMB + 0.015;
+  for (let i = 0; i < SHELL_COUNT; i++) {
+    const rr = rTop - (rTop - rBot) * (i / (SHELL_COUNT - 1));
+    const depthKm = Math.min(depths[depths.length - 1], (1 - rr) * EARTH_KM);
+    const geo = new THREE.SphereGeometry(rr, 144, 72);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let k = 0; k < pos.count; k++) {
+      const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+      const lat = Math.asin(Math.max(-1, Math.min(1, y / rr))) * 180 / Math.PI;
+      const lon = Math.atan2(z, x) * 180 / Math.PI;
+      c.copy(anomalyColor(sampleTomo(depthKm, lat, lon), MAXABS));
+      colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0.3,
+      depthWrite: false, side: THREE.DoubleSide,
+    }));
+    mesh.userData.r = rr;
+    shellGroup.add(mesh);
+  }
+  shellsBuilt = true;
+}
+
+function applyPeel() {
+  for (const m of shellGroup.children) m.visible = m.userData.r <= peelRadius + 1e-6;
+}
+
+function updateShellLabel() {
+  const n = shellGroup.children.filter((m) => m.visible).length;
+  $("depthLabel").textContent = `layered view: ${n} of ${SHELL_COUNT} shells`;
+}
+
+function setBookMode(on) {
+  bookMode = on;
+  if (on && !shellsBuilt) buildShells();
+  if (on) {
+    peelRadius = 0.99;
+    $("peel").value = 99;
+    applyPeel();
+    updateShellLabel();
+  } else {
+    $("depthLabel").textContent = `${depths[Number($("depth").value)].toFixed(0)} km depth`;
+  }
+  const tomoOn = $("tomoOn").checked;
+  tomoGroup.visible = tomoOn && !on;
+  shellGroup.visible = tomoOn && on;
+}
+
 // ---------- core magnetic field ----------
 const igrfData = await (await fetch("data/igrf14.json")).json();
 const igrf = new IGRF(igrfData.coeffs);
@@ -249,14 +312,19 @@ scene.add(glowMesh);
 scene.add(vMesh);
 
 // ---------- UI ----------
-const $ = (id) => document.getElementById(id);
 $("depth").max = String(NZ - 1);
 $("depth").oninput = (e) => rebuildTomography(Number(e.target.value));
 $("peel").oninput = (e) => {
   peelRadius = Number(e.target.value) / 100;
-  rebuildTomography(Number($("depth").value));
+  if (bookMode) { applyPeel(); updateShellLabel(); }
+  else rebuildTomography(Number($("depth").value));
 };
-$("tomoOn").onchange = (e) => { tomoGroup.visible = e.target.checked; };
+$("bookOn").onchange = (e) => setBookMode(e.target.checked);
+$("tomoOn").onchange = (e) => {
+  const on = e.target.checked;
+  tomoGroup.visible = on && !bookMode;
+  shellGroup.visible = on && bookMode;
+};
 $("coreOn").onchange = (e) => { coreGroup.visible = e.target.checked; };
 $("volcOn").onchange = (e) => {
   vMesh.visible = e.target.checked;
@@ -289,6 +357,11 @@ renderer.domElement.addEventListener("pointermove", (e) => {
 });
 
 // ---------- loop ----------
+const params = new URLSearchParams(location.search);
+if (params.get("layers") === "1") {
+  $("bookOn").checked = true;
+  setBookMode(true);
+}
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();

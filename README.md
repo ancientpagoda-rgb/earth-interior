@@ -45,10 +45,14 @@ data/raw/            original downloads (NOT committed)
 ## Controls
 
 - **Layers**: toggle tomography, core field, volcanoes.
-- **Depth**: which mantle depth slice the tomography shows.
-- **Peel radius**: display radius of the tomography shell (the slice is deep
-  inside the Earth, so it is lifted for visibility; the depth value is what is
-  real, not the radius).
+- **Book layers (peel)**: nested translucent shells, each colored by the
+  tomography at its own depth, like the clear plastic pages of an anatomy
+  book. Drag the peel slider to strip outer shells. `?layers=1` opens directly
+  in this mode.
+- **Depth**: which mantle depth slice the tomography shows (slice mode).
+- **Peel radius**: display radius of the tomography shell in slice mode, or the
+  outermost visible shell in book mode. The depth value is what is real; the
+  radius is lifted for visibility.
 - Drag to orbit, scroll to zoom. Hover a volcano for its name and type.
 
 ## Rebuild the data
