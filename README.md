@@ -77,8 +77,15 @@ node scripts/debug_page.mjs http://127.0.0.1:8123/index.html shot.png 7000
 
 ## Deploy
 
-Cloudflare Pages serves the static `web/` directory. `wrangler pages deploy web`
-after `wrangler login`, or push to GitHub and let the Actions workflow in
+Cloudflare serves the static `web/` directory as a Workers project
+(`wrangler.jsonc` points `assets.directory` at `web`):
+
+```bash
+wrangler login
+wrangler deploy          # publishes to https://earth-interior.<account>.workers.dev
+```
+
+Or push to GitHub and let the Actions workflow in
 `.github/workflows/deploy.yml` publish.
 
 ## Citations
