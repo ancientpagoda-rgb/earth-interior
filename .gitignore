@@ -1,0 +1,8 @@
+# raw inputs and build environment stay local
+data/raw/
+.venv/
+__pycache__/
+*.pyc
+
+# OS cruft
+.DS_Store

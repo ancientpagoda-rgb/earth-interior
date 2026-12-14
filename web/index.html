@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Earth Interior Explorer</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <aside id="panel">
+    <h1>Earth Interior Explorer</h1>
+    <p class="sub">Real data, one 3D Earth.</p>
+
+    <section>
+      <h2>Layers</h2>
+      <label><input type="checkbox" id="tomoOn" checked /> Mantle tomography</label>
+      <label><input type="checkbox" id="coreOn" checked /> Core magnetic field</label>
+      <label><input type="checkbox" id="volcOn" checked /> Volcanoes (magma sources)</label>
+    </section>
+
+    <section>
+      <h2>Tomography</h2>
+      <div class="row"><span>Depth</span><input type="range" id="depth" min="0" max="141" value="20" /></div>
+      <div id="depthLabel" class="mono">-- km</div>
+      <div class="row"><span>Peel radius</span><input type="range" id="peel" min="35" max="99" value="62" /></div>
+      <div class="legend">
+        <span>-8%</span><div class="bar"></div><span>+8%</span>
+      </div>
+      <div class="legend-cap">shear-wave speed anomaly (blue = fast, red = slow)</div>
+    </section>
+
+    <section>
+      <h2>Data sources</h2>
+      <ul class="sources">
+        <li>Mantle: SEMUCB-WM1 (French &amp; Romanowicz, 2014)</li>
+        <li>Core field: IGRF-14 (epoch 2025)</li>
+        <li>Volcanoes: Smithsonian Global Volcanism Program</li>
+      </ul>
+      <p class="note" id="note"></p>
+    </section>
+  </aside>
+
+  <div id="tooltip"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
