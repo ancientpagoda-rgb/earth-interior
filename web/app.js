@@ -190,41 +190,106 @@ function buildMeridians() {
 rebuildTomography(20);
 buildMeridians();
 
-// ---------- layered "acetate book" view ----------
-// Concentric translucent shells, each colored by the tomography at its own
-// depth, so the Earth can be peeled like a stack of clear plastic pages.
+// ---------- topography + strata book ----------
+// Real relief (ETOPO1, 1 deg) drives the surface and water pages; the deeper
+// pages sit at true structural boundaries and are colored by tomography.
+// ---------- topography (1 deg grid from ETOPO1) ----------
+const topoMeta = await (await fetch("data/topo_meta.json")).json();
+const topoBuf = new Int16Array(await (await fetch("data/topo.bin")).arrayBuffer());
+const [TOPO_NY, TOPO_NX] = topoMeta.shape;
+function sampleTopo(lat, lon) {
+  const ix = (lon - topoMeta.lon_range[0]) / (topoMeta.lon_range[1] - topoMeta.lon_range[0]) * (TOPO_NX - 1);
+  const iy = (lat - topoMeta.lat_range[0]) / (topoMeta.lat_range[1] - topoMeta.lat_range[0]) * (TOPO_NY - 1);
+  const x0 = Math.max(0, Math.min(TOPO_NX - 2, Math.floor(ix)));
+  const y0 = Math.max(0, Math.min(TOPO_NY - 2, Math.floor(iy)));
+  const fx = ix - x0, fy = iy - y0;
+  const at = (y, x) => topoBuf[y * TOPO_NX + x];
+  const mix = (a, b, f) => a + (b - a) * f;
+  return mix(mix(at(y0, x0), at(y0, x0 + 1), fx),
+             mix(at(y0 + 1, x0), at(y0 + 1, x0 + 1), fx), fy);
+}
+
 const shellGroup = new THREE.Group();
 shellGroup.visible = false;
 scene.add(shellGroup);
-const SHELL_COUNT = 9;
-let shellsBuilt = false;
+let strataBuilt = false;
 let bookMode = false;
 
-function buildShells() {
-  const rTop = 0.985, rBot = R_CMB + 0.015;
-  for (let i = 0; i < SHELL_COUNT; i++) {
-    const rr = rTop - (rTop - rBot) * (i / (SHELL_COUNT - 1));
-    const depthKm = Math.min(depths[depths.length - 1], (1 - rr) * EARTH_KM);
-    const geo = new THREE.SphereGeometry(rr, 144, 72);
+// Pages of the strata book, outermost first, at real structural boundaries.
+const STRATA = [
+  { name: "Surface topography", r: 1.0, kind: "topo", opacity: 0.95 },
+  { name: "Ocean water", r: 0.999, kind: "water", opacity: 0.6 },
+  { name: "Crust (to Moho, 35 km)", r: (EARTH_KM - 35) / EARTH_KM, kind: "tomo", opacity: 0.3 },
+  { name: "Lithosphere (to 120 km)", r: (EARTH_KM - 120) / EARTH_KM, kind: "tomo", opacity: 0.3 },
+  { name: "Upper mantle (to 410 km)", r: (EARTH_KM - 410) / EARTH_KM, kind: "tomo", opacity: 0.3 },
+  { name: "Transition zone (410-660 km)", r: (EARTH_KM - 660) / EARTH_KM, kind: "tomo", opacity: 0.3 },
+  { name: "Lower mantle (~1,500 km)", r: (EARTH_KM - 1500) / EARTH_KM, kind: "tomo", opacity: 0.3 },
+  { name: "D'' layer (~2,700 km)", r: (EARTH_KM - 2700) / EARTH_KM, kind: "tomo", opacity: 0.32 },
+  { name: "Core-mantle boundary", r: CMB_KM / EARTH_KM, kind: "tomo", opacity: 0.5 },
+];
+
+// Topography ramp: sea floor blues, lowlands green, peaks brown to white.
+function topoColor(e) {
+  const stops = [
+    [-9000, [0.03, 0.10, 0.28]],
+    [-2000, [0.06, 0.22, 0.45]],
+    [-200, [0.10, 0.40, 0.60]],
+    [0, [0.15, 0.50, 0.30]],
+    [800, [0.40, 0.52, 0.24]],
+    [2500, [0.55, 0.40, 0.22]],
+    [5000, [0.85, 0.84, 0.82]],
+  ];
+  const c = new THREE.Color();
+  if (e <= stops[0][0]) return c.setRGB(...stops[0][1]);
+  if (e >= stops[stops.length - 1][0]) return c.setRGB(...stops[stops.length - 1][1]);
+  for (let i = 1; i < stops.length; i++) {
+    if (e <= stops[i][0]) {
+      const [e0, c0] = stops[i - 1], [e1, c1] = stops[i];
+      const t = (e - e0) / (e1 - e0);
+      return c.setRGB(c0[0] + (c1[0] - c0[0]) * t,
+                      c0[1] + (c1[1] - c0[1]) * t,
+                      c0[2] + (c1[2] - c0[2]) * t);
+    }
+  }
+  return c;
+}
+
+function buildStrata() {
+  for (const s of STRATA) {
+    const [ws, hs] = s.kind === "tomo" ? [144, 72] : [180, 90];
+    const geo = new THREE.SphereGeometry(s.r, ws, hs);
     const pos = geo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
+    const comps = s.kind === "water" ? 4 : 3;
+    const colors = new Float32Array(pos.count * comps);
     const c = new THREE.Color();
+    const depthKm = Math.min(depths[depths.length - 1], (1 - s.r) * EARTH_KM);
     for (let k = 0; k < pos.count; k++) {
       const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
-      const lat = Math.asin(Math.max(-1, Math.min(1, y / rr))) * 180 / Math.PI;
+      const lat = Math.asin(Math.max(-1, Math.min(1, y / s.r))) * 180 / Math.PI;
       const lon = Math.atan2(z, x) * 180 / Math.PI;
-      c.copy(anomalyColor(sampleTomo(depthKm, lat, lon), MAXABS));
-      colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+      if (s.kind === "topo") {
+        c.copy(topoColor(sampleTopo(lat, lon)));
+        colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+      } else if (s.kind === "water") {
+        // RGBA: blue only where the surface is below sea level.
+        const ocean = sampleTopo(lat, lon) < 0;
+        colors[k * 4] = 0.16; colors[k * 4 + 1] = 0.44; colors[k * 4 + 2] = 0.88;
+        colors[k * 4 + 3] = ocean ? 1 : 0;
+      } else {
+        c.copy(anomalyColor(sampleTomo(depthKm, lat, lon), MAXABS));
+        colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+      }
     }
-    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, comps));
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, opacity: 0.3,
+      vertexColors: true, transparent: true, opacity: s.opacity,
       depthWrite: false, side: THREE.DoubleSide,
     }));
-    mesh.userData.r = rr;
+    mesh.userData.r = s.r;
+    mesh.userData.name = s.name;
     shellGroup.add(mesh);
   }
-  shellsBuilt = true;
+  strataBuilt = true;
 }
 
 function applyPeel() {
@@ -232,16 +297,18 @@ function applyPeel() {
 }
 
 function updateShellLabel() {
-  const n = shellGroup.children.filter((m) => m.visible).length;
-  $("depthLabel").textContent = `layered view: ${n} of ${SHELL_COUNT} shells`;
+  const vis = shellGroup.children.filter((m) => m.visible);
+  $("depthLabel").textContent = vis.length
+    ? `page ${vis.length}/${STRATA.length}: ${vis[0].userData.name}`
+    : "all pages peeled away";
 }
 
 function setBookMode(on) {
   bookMode = on;
-  if (on && !shellsBuilt) buildShells();
+  if (on && !strataBuilt) buildStrata();
   if (on) {
-    peelRadius = 0.99;
-    $("peel").value = 99;
+    peelRadius = 1.0;
+    $("peel").value = 100;
     applyPeel();
     updateShellLabel();
   } else {

@@ -63,7 +63,7 @@ const expr = process.argv[5];
 if (expr) {
   const res = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
   console.log(JSON.stringify(res.result?.value ?? res, null, 1));
-  ws.close(); chrome.kill("SIGKILL"); process.exit(0);
+  await sleep(500);
 }
 const shot = await send("Page.captureScreenshot", { format: "png" });
 writeFileSync(out, Buffer.from(shot.data, "base64"));

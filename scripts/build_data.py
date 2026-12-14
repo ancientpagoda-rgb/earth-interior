@@ -169,7 +169,44 @@ def build_volcanoes():
     print(f"volcanoes: {len(meta)}")
 
 
+def build_topography():
+    path = os.path.join(RAW, "earth-topography-10arcmin.nc")
+    if not os.path.exists(path):
+        print("topography: no raw file, skipping")
+        return
+    from scipy.interpolate import RegularGridInterpolator
+    ds = netCDF4.Dataset(path)
+    lat = np.asarray(ds["latitude"][:], dtype=float)
+    lon = np.asarray(ds["longitude"][:], dtype=float)
+    z = np.ma.filled(ds["topography"][:].astype(float), np.nan)
+    ds.close()
+    if lat[0] > lat[-1]:
+        lat = lat[::-1]
+        z = z[::-1, :]
+    # Regrid to the same 1 deg grid convention as the tomography: lat -90..90, lon -180..180.
+    tlat = np.linspace(-90, 90, 181)
+    tlon = np.linspace(-180, 180, 361)
+    interp = RegularGridInterpolator((lat, lon), z, bounds_error=False, fill_value=None)
+    LON, LAT = np.meshgrid(tlon, tlat)
+    out = interp(np.stack([LAT.ravel(), LON.ravel()], axis=-1)).reshape(LAT.shape)
+    q = np.round(np.nan_to_num(out)).astype(np.int16)
+    q.tofile(os.path.join(OUT, "topo.bin"))
+    meta = {
+        "source": "ETOPO1 ice-surface topography, 10 arcmin (fatiando-data), regridded to 1 deg",
+        "unit": "m above mean sea level",
+        "shape": [181, 361],
+        "lat_range": [-90, 90],
+        "lon_range": [-180, 180],
+        "min": float(out.min()),
+        "max": float(out.max()),
+    }
+    with open(os.path.join(OUT, "topo_meta.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    print(f"topo: {q.shape} range [{out.min():.0f}, {out.max():.0f}] m")
+
+
 if __name__ == "__main__":
     build_tomography()
     build_igrf()
     build_volcanoes()
+    build_topography()

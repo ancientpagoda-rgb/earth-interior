@@ -8,6 +8,7 @@ browser. It combines three layers in one scene:
 | Mantle tomography | 3D shear-wave velocity anomaly volume | SEMUCB-WM1 (French & Romanowicz, 2014), via the EarthScope/IRIS EMC archive |
 | Core magnetic field | Spherical-harmonic coefficients (epoch 2025) | IGRF-14, IAGA / NOAA NCEI |
 | Magma sources | 1,222 Holocene volcanoes (lat/lon/elev/type) | Smithsonian Global Volcanism Program, Volcanoes of the World 5.3.4 |
+| Topography + water | global relief grid, 1 deg | ETOPO1 ice-surface (10 arcmin), fatiando-data mirror |
 
 ## What it honestly shows
 
@@ -48,10 +49,12 @@ data/raw/            original downloads (NOT committed)
 ## Controls
 
 - **Layers**: toggle tomography, core field, volcanoes.
-- **Book layers (peel)**: nested translucent shells, each colored by the
-  tomography at its own depth, like the clear plastic pages of an anatomy
-  book. Drag the peel slider to strip outer shells. `?layers=1` opens directly
-  in this mode.
+- **Book layers (peel)**: the strata book. Nine pages at real structural
+  boundaries, outermost first: surface topography (real relief), ocean water
+  (only over sea), crust to the Moho, lithosphere, upper mantle, transition
+  zone, lower mantle, D'' layer, and the core-mantle boundary. Drag the peel
+  slider to strip outer pages; the panel names the top remaining page.
+  `?layers=1` opens directly in this mode.
 - **Depth**: which mantle depth slice the tomography shows (slice mode).
 - **Peel radius**: display radius of the tomography shell in slice mode, or the
   outermost visible shell in book mode. The depth value is what is real; the
