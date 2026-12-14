@@ -38,7 +38,7 @@ def build_tomography():
     v = np.ma.filled(ds["v"][:].astype(float), np.nan)  # (depth, lat, lon), percent dVs
     ds.close()
 
-    step = 2
+    step = 1  # full depth resolution (284 layers); lateral grid already full
     depth = depth[::step]
     v = v[::step]
     nz, ny, nx = v.shape

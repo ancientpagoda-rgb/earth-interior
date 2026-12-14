@@ -22,7 +22,7 @@ camera.position.set(3.0, 1.6, 2.6);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.minDistance = 1.15;
+controls.minDistance = 0.05;
 controls.maxDistance = 8;
 controls.autoRotate = true;
 controls.autoRotateSpeed = 0.35;
@@ -258,13 +258,50 @@ const igrf = new IGRF(igrfData.coeffs);
 const coreGroup = new THREE.Group();
 scene.add(coreGroup);
 
-// Inner core + outer core shells (schematic, not scaled to true density).
-const coreMat = new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0.12 });
-const outerCore = new THREE.Mesh(new THREE.SphereGeometry(CMB_KM / EARTH_KM, 48, 32), coreMat);
+// Core layers at true radii (km / 6371): CMB 3480, ICB 1221, inner core solid.
+const R_ICB = 1221 / EARTH_KM;
+// CMB shell: real tomography at the deepest model layer, showing LLSVP structure.
+function buildCmbShell() {
+  const rr = CMB_KM / EARTH_KM;
+  const depthKm = depths[depths.length - 1];
+  const geo = new THREE.SphereGeometry(rr, 160, 80);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let k = 0; k < pos.count; k++) {
+    const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+    const lat = Math.asin(Math.max(-1, Math.min(1, y / rr))) * 180 / Math.PI;
+    const lon = Math.atan2(z, x) * 180 / Math.PI;
+    c.copy(anomalyColor(sampleTomo(depthKm, lat, lon), MAXABS));
+    colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.7,
+    depthWrite: false, side: THREE.DoubleSide,
+  }));
+}
+coreGroup.add(buildCmbShell());
+
+// Liquid outer core (Fe-Ni), faint orange.
+const outerCore = new THREE.Mesh(
+  new THREE.SphereGeometry((CMB_KM / EARTH_KM) * 0.995, 48, 32),
+  new THREE.MeshBasicMaterial({ color: 0xff7a30, transparent: true, opacity: 0.07,
+    depthWrite: false, side: THREE.DoubleSide })
+);
 coreGroup.add(outerCore);
+
+// Inner-core boundary ring.
+coreGroup.add(new THREE.Mesh(
+  new THREE.SphereGeometry(R_ICB, 48, 32),
+  new THREE.MeshBasicMaterial({ color: 0xffe1a0, wireframe: true, transparent: true, opacity: 0.25 })
+));
+
+// Solid inner core (Fe-Ni), crystallising from the outer core.
 const innerCore = new THREE.Mesh(
-  new THREE.SphereGeometry(1220 / EARTH_KM, 32, 24),
-  new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.35 })
+  new THREE.SphereGeometry(R_ICB * 0.985, 48, 32),
+  new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.55,
+    depthWrite: false, side: THREE.DoubleSide })
 );
 coreGroup.add(innerCore);
 
@@ -332,8 +369,10 @@ $("volcOn").onchange = (e) => {
 };
 $("note").textContent =
   `Tomography shows seismic shear-wave speed anomaly (${meta.shape[2]}x${meta.shape[1]} grid, ` +
-  `${depths.length} depth layers), an indirect proxy for temperature and composition. ` +
-  `Volcanoes mark magma sources in the crust, far too small to appear in the tomography.`;
+  `${depths.length} depth layers to ${depths[depths.length - 1].toFixed(0)} km), an indirect proxy for ` +
+  `temperature and composition. Volcanoes mark magma sources in the crust. ` +
+  `Core layers: liquid outer core, solid inner core, and the CMB shell colored by the deepest tomography. ` +
+  `Zoom in past the surface to explore them.`;
 
 // Hover tooltip on volcanoes.
 const ray = new THREE.Raycaster();
@@ -362,6 +401,7 @@ if (params.get("layers") === "1") {
   $("bookOn").checked = true;
   setBookMode(true);
 }
+if (params.get("r")) camera.position.setLength(Number(params.get("r")));
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();

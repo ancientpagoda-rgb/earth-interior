@@ -24,8 +24,11 @@ measurements:
   surface, not at depth.
 
 Resolution is limited by where we have measurements, not by compute. The
-mantle grid here is 2 deg x 2 deg x 142 depth layers, which is close to what
-global tomography can honestly support.
+mantle grid here is 2 deg x 2 deg x 284 depth layers (full depth resolution of
+the source model) down to the core–mantle boundary at 2,890 km, which is close
+to what global tomography can honestly support. Below that are the core layers:
+a CMB shell colored by the deepest tomography, the liquid outer core, and the
+solid inner core at true radii. Zoom inside the Earth to explore them.
 
 ## Layout
 
@@ -53,7 +56,9 @@ data/raw/            original downloads (NOT committed)
 - **Peel radius**: display radius of the tomography shell in slice mode, or the
   outermost visible shell in book mode. The depth value is what is real; the
   radius is lifted for visibility.
-- Drag to orbit, scroll to zoom. Hover a volcano for its name and type.
+- Drag to orbit, scroll to zoom (all the way inside the Earth to the core).
+  Hover a volcano for its name and type. `?r=<radius>` deep-links a camera
+  distance.
 
 ## Rebuild the data
 
